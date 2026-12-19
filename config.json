@@ -1,0 +1,20 @@
+
+{
+    "check_interval": 30,
+    "timeout": 5,
+    "failure_threshold": 3,
+    "endpoints": [
+        {
+            "name": "Service A",
+            "url": "http://localhost:8001/health"
+        },
+        {
+            "name": "Service B",
+            "url": "http://localhost:8002/health"
+        },
+        {
+            "name": "Service C",
+            "url": "http://localhost:8003/health"
+        }
+    ]
+}
