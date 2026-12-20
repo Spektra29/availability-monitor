@@ -18,41 +18,132 @@ class HealthHandler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def log_message(self, format, *args):
-        # Keep the test server output clean.
         pass
 
 
-def start_service(port: int, service_name: str):
-    server = HTTPServer(("localhost", port), HealthHandler)
+class ServiceManager:
 
-    print(f"{service_name} running on port {port}")
+    def __init__(self):
+        self.services = {
+            "A": {"port": 8001, "server": None, "thread": None},
+            "B": {"port": 8002, "server": None, "thread": None},
+            "C": {"port": 8003, "server": None, "thread": None}
+        }
 
-    server.serve_forever()
+    def start_service(self, name: str):
+        service = self.services[name]
 
+        if service["server"] is not None:
+            print(f"Service {name} is already running.")
+            return
 
-if __name__ == "__main__":
+        server = HTTPServer(
+            ("localhost", service["port"]),
+            HealthHandler
+        )
 
-    services = [
-        (8001, "Service A"),
-        (8002, "Service B"),
-        (8003, "Service C")
-    ]
-
-    for port, name in services:
         thread = Thread(
-            target=start_service,
-            args=(port, name),
+            target=server.serve_forever,
             daemon=True
         )
 
         thread.start()
 
-    print("\nAll test services started.")
-    print("Press Ctrl+C to stop all services.")
+        service["server"] = server
+        service["thread"] = thread
+
+        print(
+            f"Service {name} started on port {service['port']}."
+        )
+
+    def stop_service(self, name: str):
+        service = self.services[name]
+
+        if service["server"] is None:
+            print(f"Service {name} is already stopped.")
+            return
+
+        server = service["server"]
+        thread = service["thread"]
+
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+        service["server"] = None
+        service["thread"] = None
+
+        print(f"Service {name} stopped.")
+
+    def start_all(self):
+        for name in self.services:
+            self.start_service(name)
+
+    def stop_all(self):
+        for name in self.services:
+            self.stop_service(name)
+
+    def show_status(self):
+        print("\nService Status:")
+
+        for name, service in self.services.items():
+            status = (
+                "RUNNING"
+                if service["server"] is not None
+                else "STOPPED"
+            )
+
+            print(
+                f"Service {name}: {status} "
+                f"(Port {service['port']})"
+            )
+
+
+if __name__ == "__main__":
+
+    manager = ServiceManager()
+
+    manager.start_all()
+
+    print("\nAvailable commands:")
+    print("stop A / stop B / stop C")
+    print("start A / start B / start C")
+    print("status")
+    print("quit")
 
     try:
         while True:
-            pass
+            command = input("\nEnter command: ").strip().lower()
+            parts = command.split()
 
-    except KeyboardInterrupt:
-        print("\nStopping test services.")
+            if command == "status":
+                manager.show_status()
+
+            elif command == "quit":
+                break
+
+            elif len(parts) == 2:
+                action, name = parts
+                name = name.upper()
+
+                if name not in manager.services:
+                    print("Unknown service. Choose A, B, or C.")
+
+                elif action == "stop":
+                    manager.stop_service(name)
+
+                elif action == "start":
+                    manager.start_service(name)
+
+                else:
+                    print("Unknown command.")
+
+            else:
+                print("Invalid command.")
+
+    except (KeyboardInterrupt, EOFError):
+        print("\nShutting down test services...")
+
+    finally:
+        manager.stop_all()
+        print("All test services stopped.")
