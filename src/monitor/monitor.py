@@ -1,5 +1,6 @@
 
 import time
+import argparse
 
 from src.monitor.config import load_config
 from src.monitor.checker import check_endpoint
@@ -25,28 +26,31 @@ class AvailabilityMonitor:
     def run_cycle(self) -> None:
         self.logger.info("Starting monitoring cycle...")
 
-        # Check every configured endpoint independently.
         for endpoint in self.config.endpoints:
-            result = check_endpoint(
-                endpoint,
-                self.config.timeout
+            result = check_endpoint(endpoint, self.config.timeout)
+
+            # Update alert state and retrieve the failure count.
+            failure_count = self.alert_manager.process_result(result)
+
+            # Build the status information for this check.
+            if result["is_healthy"]:
+                status = f"HTTP {result['status_code']}"
+                log_level = "info"
+            else:
+                status = result["error"]
+                log_level = "warning"
+
+            message = (
+                f"{endpoint.name} | "
+                f"{status} | "
+                f"{result['response_time_ms']} ms | "
+                f"consecutive_failures={failure_count}"
             )
 
-            # Log endpoint health information.
-            if result["is_healthy"]:
-                self.logger.info(
-                    f"{endpoint.name}: HEALTHY | "
-                    f"HTTP {result['status_code']} | "
-                    f"{result['response_time_ms']} ms"
-                )
+            if log_level == "info":
+                self.logger.info(message)
             else:
-                self.logger.warning(
-                    f"{endpoint.name}: UNHEALTHY | "
-                    f"{result['error']}"
-                )
-
-            # Send result to alert manager.
-            self.alert_manager.process_result(result)
+                self.logger.warning(message)
 
     def start(self) -> None:
         self.logger.info("Availability Monitor started.")
@@ -75,5 +79,17 @@ class AvailabilityMonitor:
 
 
 if __name__ == "__main__":
-    monitor = AvailabilityMonitor()
+    parser = argparse.ArgumentParser(
+        description="HTTP Availability Monitor"
+    )
+
+    parser.add_argument(
+        "--config",
+        default="config.json",
+        help="Path to the monitoring configuration file"
+    )
+
+    args = parser.parse_args()
+
+    monitor = AvailabilityMonitor(config_path=args.config)
     monitor.start()

@@ -1,0 +1,11 @@
+
+{
+    "check_interval": 2,
+    "timeout": 0.5,
+    "failure_threshold": 3,
+    "endpoints": [
+        {"name": "Service A", "url": "http://127.0.0.1:8001/health"},
+        {"name": "Service B", "url": "http://127.0.0.1:8002/health"},
+        {"name": "Service C", "url": "http://127.0.0.1:8003/health"}
+    ]
+}

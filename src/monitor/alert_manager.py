@@ -11,7 +11,7 @@ class AlertManager:
         # Stores the monitoring state of each endpoint.
         self.endpoint_states = {}
 
-    def process_result(self, result: dict) -> None:
+    def process_result(self, result: dict) -> int:
         endpoint_name = result["name"]
         is_healthy = result["is_healthy"]
 
@@ -26,17 +26,13 @@ class AlertManager:
 
         if is_healthy:
             self._handle_recovery(endpoint_name, state)
-
         else:
             self._handle_failure(endpoint_name, state, result)
 
+        return state["consecutive_failures"]
+
     def _handle_failure(self, endpoint_name: str, state: dict, result: dict) -> None:
         state["consecutive_failures"] += 1
-
-        self.logger.warning(
-            f"{endpoint_name}: Failure "
-            f"{state['consecutive_failures']}/{self.failure_threshold}"
-        )
 
         # Trigger an alert once the failure threshold is reached.
         if (
@@ -46,7 +42,7 @@ class AlertManager:
             state["alert_active"] = True
 
             self.logger.critical(
-                f"{endpoint_name} is unavailable! "
+                f"ALERT: {endpoint_name} is unavailable! "
                 f"Error: {result['error']}"
             )
 

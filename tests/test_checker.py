@@ -1,5 +1,6 @@
 
 import unittest
+from unittest import result
 from unittest.mock import patch, Mock
 
 import requests
@@ -59,7 +60,7 @@ class TestCheckEndpoint(unittest.TestCase):
 
         self.assertFalse(result["is_healthy"])
         self.assertIsNone(result["status_code"])
-        self.assertIn("Connection refused", result["error"])
+        self.assertEqual(result["error"], "ConnectionError")
 
     @patch("src.monitor.checker.requests.get")
     def test_timeout(self, mock_get):
@@ -72,7 +73,7 @@ class TestCheckEndpoint(unittest.TestCase):
 
         self.assertFalse(result["is_healthy"])
         self.assertIsNone(result["status_code"])
-        self.assertIn("Request timed out", result["error"])
+        self.assertEqual(result["error"], "Timeout")
 
     @patch("src.monitor.checker.requests.get")
     def test_request_uses_configured_timeout(self, mock_get):
@@ -86,7 +87,9 @@ class TestCheckEndpoint(unittest.TestCase):
 
         mock_get.assert_called_once_with(
             self.endpoint.url,
-            timeout=self.timeout
+            timeout=self.timeout,
+            allow_redirects=False,
+            verify=True
         )
 
 

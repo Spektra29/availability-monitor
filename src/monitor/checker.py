@@ -11,32 +11,31 @@ def check_endpoint(endpoint: EndpointConfig, timeout: int) -> dict:
     try:
         response = requests.get(
             endpoint.url,
-            timeout=timeout
+            timeout=timeout,
+            allow_redirects=False,
+            verify=True
         )
 
-        elapsed_time = time.monotonic() - start_time
-        response_time_ms = round(elapsed_time * 1000, 2)
-
-        is_healthy = 200 <= response.status_code < 300
-
-        return {
-            "name": endpoint.name,
-            "url": endpoint.url,
-            "is_healthy": is_healthy,
-            "status_code": response.status_code,
-            "response_time_ms": response_time_ms,
-            "error": None
-        }
+        status_code = response.status_code
+        is_healthy = 200 <= status_code < 300
+        error_type = None
 
     except requests.exceptions.RequestException as error:
-        elapsed_time = time.monotonic() - start_time
-        response_time_ms = round(elapsed_time * 1000, 2)
+        status_code = None
+        is_healthy = False
 
-        return {
-            "name": endpoint.name,
-            "url": endpoint.url,
-            "is_healthy": False,
-            "status_code": None,
-            "response_time_ms": response_time_ms,
-            "error": str(error)
-        }
+        # Store the exception type instead of the full error,
+        # which could contain sensitive URL information.
+        error_type = type(error).__name__
+
+    elapsed_time = time.monotonic() - start_time
+    response_time_ms = round(elapsed_time * 1000, 2)
+
+    return {
+        "name": endpoint.name,
+        "url": endpoint.url,
+        "is_healthy": is_healthy,
+        "status_code": status_code,
+        "response_time_ms": response_time_ms,
+        "error": error_type
+    }
