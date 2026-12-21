@@ -8,47 +8,29 @@ The following diagram shows the intended deployment architecture. OCI Compute an
 
 ```mermaid
 
-flowchart TB
-    OCI["Oracle Cloud Infrastructure<br/>OCI Compute - Ubuntu Linux VM"]
+flowchart TD
+    OCI["Oracle Cloud Infrastructure"]
+    MON["Python Availability Monitor"]
 
-    subgraph SYSTEM["systemd Service"]
-        MON["Python Availability Monitor<br/>Main monitoring process"]
-
-        subgraph COMPONENTS["Monitor Components"]
-            direction LR
-            CFG["config.py<br/>Configuration loading<br/>and validation"]
-            CHECK["checker.py<br/>HTTP health checks<br/>and timing"]
-            ALERT["alert_manager.py<br/>Failure state, alerts<br/>and recovery"]
-            LOG["logger.py<br/>UTC logs and output"]
-        end
-
-        MON --> CFG
-        MON --> CHECK
-        CHECK --> ALERT
-        ALERT --> LOG
+    subgraph SERVERS["Monitored Servers"]
+        S1["Server 1<br/>Service A"]
+        S2["Server 2<br/>Service B"]
+        S3["Server 3<br/>Service C"]
     end
 
-    subgraph ENDPOINTS["Monitored HTTP Endpoints"]
-        direction LR
-        A["Service A<br/>/health"]
-        B["Service B<br/>/health"]
-        C["Service C<br/>/health"]
-    end
-
-    OUTPUT["Monitoring Logs<br/>Console | Log File | systemd Journal"]
+    ALERT["Alert Manager<br/>Failure Threshold & Recovery"]
+    LOG["Logging<br/>Console | Log File | systemd Journal"]
 
     OCI --> MON
-    CHECK -->|"HTTP GET - Sequential Checks"| A
-    CHECK -->|"HTTP GET - Sequential Checks"| B
-    CHECK -->|"HTTP GET - Sequential Checks"| C
+    MON -->|"HTTP GET"| S1
+    MON -->|"HTTP GET"| S2
+    MON -->|"HTTP GET"| S3
 
-    A -->|"Check Result"| ALERT
-    B -->|"Check Result"| ALERT
-    C -->|"Check Result"| ALERT
+    S1 -->|"Health Status"| ALERT
+    S2 -->|"Health Status"| ALERT
+    S3 -->|"Health Status"| ALERT
 
-    LOG --> OUTPUT
-
-    SYSTEM -.->|"Managed and restarted by"| MON
+    ALERT --> LOG
 
 ```
 
