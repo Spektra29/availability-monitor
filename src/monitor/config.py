@@ -13,7 +13,7 @@ class EndpointConfig:
 @dataclass
 class MonitorConfig:
     check_interval: int
-    timeout: int
+    timeout: float
     failure_threshold: int
     endpoints: list[EndpointConfig]
 

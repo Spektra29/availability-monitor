@@ -2,21 +2,78 @@
 
 A Python-based availability monitoring tool that periodically checks HTTP endpoints, tracks consecutive failures, and generates alerts when a service becomes unavailable. It also detects service recovery and records monitoring activity in UTC logs.
 
+## Architecture
+
+The following diagram shows the intended deployment architecture. OCI Compute and systemd integration are planned deployment steps, not yet completed.
+
+```mermaid
+
+flowchart TB
+    OCI["Oracle Cloud Infrastructure<br/>OCI Compute - Ubuntu Linux VM"]
+
+    subgraph SYSTEM["systemd Service"]
+        MON["Python Availability Monitor<br/>Main monitoring process"]
+
+        subgraph COMPONENTS["Monitor Components"]
+            direction LR
+            CFG["config.py<br/>Configuration loading<br/>and validation"]
+            CHECK["checker.py<br/>HTTP health checks<br/>and timing"]
+            ALERT["alert_manager.py<br/>Failure state, alerts<br/>and recovery"]
+            LOG["logger.py<br/>UTC logs and output"]
+        end
+
+        MON --> CFG
+        MON --> CHECK
+        CHECK --> ALERT
+        ALERT --> LOG
+    end
+
+    subgraph ENDPOINTS["Monitored HTTP Endpoints"]
+        direction LR
+        A["Service A<br/>/health"]
+        B["Service B<br/>/health"]
+        C["Service C<br/>/health"]
+    end
+
+    OUTPUT["Monitoring Logs<br/>Console | Log File | systemd Journal"]
+
+    OCI --> MON
+    CHECK -->|"HTTP GET - Sequential Checks"| A
+    CHECK -->|"HTTP GET - Sequential Checks"| B
+    CHECK -->|"HTTP GET - Sequential Checks"| C
+
+    A -->|"Check Result"| ALERT
+    B -->|"Check Result"| ALERT
+    C -->|"Check Result"| ALERT
+
+    LOG --> OUTPUT
+
+    SYSTEM -.->|"Managed and restarted by"| MON
+
+```
+
 ## Features
 
 - **HTTP health checks:** Periodically sends HTTP GET requests to configured endpoints.
-- **Configurable monitoring:** Supports custom check intervals, request timeouts, and failure thresholds.
-- **Failure tracking:** Tracks consecutive failures independently for each endpoint.
-- **Alert management:** Generates one alert after the configured failure threshold is reached and prevents duplicate alerts during the same outage.
-- **Recovery detection:** Logs a recovery message when an unavailable service becomes healthy again.
-- **UTC logging:** Records monitoring events in both the console and a persistent log file.
-- **Error handling:** Handles connection errors, request timeouts, and unsuccessful HTTP responses.
+- **Configurable monitoring:** Supports custom monitoring intervals, total request timeouts, and failure thresholds.
+- **Independent failure tracking:** Maintains a separate consecutive failure counter for each endpoint.
+- **Alert management:** Generates an alert when an endpoint reaches the configured failure threshold and suppresses duplicate alerts during the same outage.
+- **Recovery detection:** Generates a recovery notification when an unavailable endpoint becomes healthy again.
+- **Repeated outage handling:** Allows a new alert to be generated if an endpoint fails again after recovery.
+- **UTC logging:** Records monitoring activity in the console and a persistent log file.
+- **Error handling:** Handles connection failures, request timeouts, and unsuccessful HTTP responses.
+- **HTTP status validation:** Treats HTTP 2xx responses as healthy and all other HTTP status codes as failures.
+- **Redirect handling:** Disables automatic HTTP redirects.
+- **TLS security:** Keeps TLS certificate verification enabled.
+- **Request timing:** Uses Python's monotonic clock to measure elapsed request time.
+- **Safer error logging:** Records error types instead of potentially sensitive request details.
 
 ## Project Structure
 
 ```text
 availability-monitor/
 ├── config.json
+├── config.demo.json
 ├── requirements.txt
 ├── README.md
 ├── test_services.py
@@ -34,8 +91,8 @@ availability-monitor/
 │   ├── test_logger.py
 │   ├── test_checker.py
 │   └── test_alert_manager.py
-└── logs/
-    └── availability_monitor.log
+└── docs/
+    └── demo-evidence/
 ```
 
 ## Requirements
@@ -81,15 +138,15 @@ Example:
     "endpoints": [
         {
             "name": "Service A",
-            "url": "http://localhost:8001/health"
+            "url": "http://127.0.0.1:8001/health"
         },
         {
             "name": "Service B",
-            "url": "http://localhost:8002/health"
+            "url": "http://127.0.0.1:8002/health"
         },
         {
             "name": "Service C",
-            "url": "http://localhost:8003/health"
+            "url": "http://127.0.0.1:8003/health"
         }
     ]
 }
@@ -103,6 +160,8 @@ Example:
 | `endpoints` | List of services to monitor, each with a name and URL |
 
 The configuration loader validates the settings before monitoring starts.
+
+The monitor uses aiohttp.ClientTimeout(total=timeout) to enforce a total request deadline, including receiving the response body.
 
 ## Running the Monitor
 
@@ -169,13 +228,14 @@ Run all automated tests from the project root:
 python -m unittest discover -s tests -v
 ```
 
-The test suite currently covers:
+The test suite currently contains 12 passing tests covering:
 
 - Successful HTTP responses.
 - Unsuccessful HTTP status codes.
 - Connection errors.
-- Request timeouts.
-- Configured request timeout handling.
+- Request timeout handling.
+- Configured total request timeout.
+- Real HTTP timeout behavior with a delayed response body.
 - Alerts after consecutive failures.
 - Duplicate alert prevention.
 - Recovery detection.
@@ -200,12 +260,124 @@ Logs include UTC timestamps and severity levels:
 Example:
 
 ```text
-2026-12-20 19:12:27 UTC | WARNING | Service B: Failure 3/3
-2026-12-20 19:12:27 UTC | CRITICAL | Service B is unavailable!
-2026-12-20 19:12:55 UTC | INFO | Service B: HEALTHY | HTTP 200
-2026-12-20 19:12:55 UTC | INFO | RECOVERY: Service B is healthy again!
+2026-12-21 03:53:04 UTC | INFO | Service A | HTTP 200 | 23.81 ms | consecutive_failures=0
+2026-12-21 03:53:04 UTC | WARNING | Service B | ConnectTimeout | 511.73 ms | consecutive_failures=1
+2026-12-21 03:53:08 UTC | CRITICAL | ALERT: Service B is unavailable! Error: ConnectTimeout
+2026-12-21 03:53:08 UTC | WARNING | Service B | ConnectTimeout | 515.29 ms | consecutive_failures=3
+2026-12-21 03:53:16 UTC | INFO | RECOVERY: Service B is healthy again!
+2026-12-21 03:53:16 UTC | INFO | Service B | HTTP 200 | 15.32 ms | consecutive_failures=0
 ```
+## Demo Configuration
+
+The project includes a separate `config.demo.json` for faster
+demonstrations without changing the default production configuration.
+
+Demo settings:
+
+- Monitoring interval: 2 seconds
+- Request timeout: 0.5 seconds
+- Failure threshold: 3 consecutive failures
+- Endpoints: Three locally controlled HTTP services
+
+Run the demo:
+
+\`\`\`powershell
+python -m src.monitor.monitor --config config.demo.json
+\`\`\`
+
+The default configuration remains unchanged:
+
+\`\`\`powershell
+python -m src.monitor.monitor
+\`\`\`
+
+## Verification Evidence
+
+The application has been tested using local HTTP endpoints and automated unit and integration tests.
+
+Automated testing:
+
+- 12 automated tests passing.
+- Successful and unsuccessful HTTP responses.
+- Connection errors and request timeouts.
+- Independent endpoint failure tracking.
+- Alert threshold and duplicate suppression.
+- Recovery and subsequent outage handling.
+- Non-consecutive failure sequence.
+- Real HTTP total timeout verification.
+
+## Real HTTP Timeout Verification
+
+A local HTTP server was configured to delay its response body by 1.5 seconds while returning the response headers immediately.
+
+The monitor was configured with a 0.5-second total request timeout.
+
+| Measurement | Result |
+|---|---|
+| Configured timeout | 0.50 seconds |
+| Server response-body delay | 1.50 seconds |
+| Actual elapsed time | Approximately 0.51–0.52 seconds |
+| Result | TimeoutError |
+
+This verifies that the configured timeout applies to the complete HTTP request, including response-body reception.
+
+Manual demonstration:
+
+- All three endpoints returned HTTP 200.
+- Service B was stopped while Services A and C remained healthy.
+- An alert was emitted after the third consecutive failure.
+- No duplicate alert was emitted during the continued outage.
+- Service B recovery generated one RECOVERY event.
+- The failure counter reset to zero.
+
+The automated test suite completed successfully with 11 passing tests
+during local verification.
+
+The non-consecutive sequence
+(failure → failure → success → failure → failure)
+was verified with an automated sequence-based test.
+
+## Design Decisions
+
+- **Cycle scheduling:** The monitor uses a monotonic clock and does not
+  allow overlapping cycles. If a cycle finishes before the next interval,
+  it sleeps for the remaining time. If a cycle exceeds the interval,
+  the next cycle starts immediately after the previous cycle finishes.
+- **Sequential checks:** Keeps implementation simple and avoids
+  unnecessary concurrency for three endpoints.
+- **Monotonic timing:** Prevents system clock adjustments from
+  affecting elapsed-time measurements and cycle scheduling.
+- **In-memory alert state:** Avoids requiring a database for this
+  small monitoring application.
+- **Independent endpoint state:** A failure in one service does not
+  affect another service's failure counter.
+- **Separate demo configuration:** Allows faster demonstrations
+  without changing normal monitoring settings.
+
+## Known Limitations
+
+- Alert state is stored in memory and resets when the monitor restarts.
+- Sequential checks can cause a monitoring cycle to exceed its
+  configured interval.
+- The monitor does not provide email, SMS, or external paging alerts.
+- Monitoring availability depends on the VM and the monitor process.
+- A process restart does not guarantee recovery from a VM-level failure.
+- Alert history is not persisted in an external database.
+
+## Cleanup
+
+Stop the monitor with Ctrl+C.
+
+Stop all local test services by entering `quit` in the test server
+terminal.
+
+Remove the virtual environment if it is no longer needed:
+
+\`\`\`powershell
+deactivate
+Remove-Item -Recurse -Force venv
+\`\`\`
 
 ## Current Status
 
-The local monitoring application and automated tests are implemented. Cloud deployment and additional monitoring interfaces are planned as future work.
+The local monitoring application, automated unit tests, and real HTTP timeout integration test are implemented and passing.
