@@ -93,8 +93,6 @@ cd availability-monitor
 
 Create a virtual environment:
 
-**Windows PowerShell:**
-
 ```powershell
 python -m venv venv
 .\venv\Scripts\Activate.ps1
@@ -263,15 +261,15 @@ Demo settings:
 
 Run the demo:
 
-\`\`\`powershell
+```powershell
 python -m src.monitor.monitor --config config.demo.json
-\`\`\`
+```
 
 The default configuration remains unchanged:
 
-\`\`\`powershell
+```powershell
 python -m src.monitor.monitor
-\`\`\`
+```
 
 ## Verification Evidence
 
@@ -355,11 +353,12 @@ terminal.
 
 Remove the virtual environment if it is no longer needed:
 
-\`\`\`powershell
+
+
+```powershell
 deactivate
 Remove-Item -Recurse -Force venv
-\`\`\`
-
+```
 ## Current Status
 
 The local monitoring application, automated unit tests, and real HTTP timeout integration test are implemented and passing.
