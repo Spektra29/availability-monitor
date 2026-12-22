@@ -310,7 +310,7 @@ Manual demonstration:
 - Service B recovery generated one RECOVERY event.
 - The failure counter reset to zero.
 
-The automated test suite completed successfully with 11 passing tests
+The automated test suite completed successfully with 12 passing tests
 during local verification.
 
 The non-consecutive sequence
