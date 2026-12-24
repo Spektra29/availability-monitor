@@ -4,7 +4,6 @@ A Python-based availability monitoring tool that periodically checks HTTP endpoi
 
 ## Architecture
 
-The following diagram shows the intended deployment architecture. OCI Compute and systemd integration are planned deployment steps, not yet completed.
 
 ```mermaid
 
@@ -49,6 +48,7 @@ flowchart TD
 - **TLS security:** Keeps TLS certificate verification enabled.
 - **Request timing:** Uses Python's monotonic clock to measure elapsed request time.
 - **Safer error logging:** Records error types instead of potentially sensitive request details.
+- **Configuration validation:** Validates monitoring settings and endpoint definitions before starting.
 
 ## Project Structure
 
@@ -343,6 +343,7 @@ was verified with an automated sequence-based test.
 - Monitoring availability depends on the VM and the monitor process.
 - A process restart does not guarantee recovery from a VM-level failure.
 - Alert history is not persisted in an external database.
+- The current implementation is designed for a small number of endpoints rather than large-scale concurrent monitoring.
 
 ## Cleanup
 
